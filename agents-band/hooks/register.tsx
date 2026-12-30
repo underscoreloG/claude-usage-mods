@@ -14,6 +14,8 @@ const hiddenAtom = atom({ plugin: 'agents-band', key: 'isHidden' } as const, fal
 // a finished agent stays on screen this long, then drops off
 export const LINGER_MS = 20_000
 const MAX_ROWS = 6
+// leaves room for the status and timer in the desktop's 99-cell chat column
+const MAX_LABEL = 60
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 
 const MODEL_COLORS: Record<string, string> = {
@@ -49,6 +51,13 @@ export function visible<T extends { status: string; endedAt?: number }>(list: T[
   return list.filter(a => a.status === 'running' || now - (a.endedAt ?? now) < LINGER_MS)
 }
 
+// a call without a description is named by its command, which can be a whole
+// script: one short line, since wrap="truncate" cuts each line but keeps them all
+export function oneLine(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > MAX_LABEL ? `${line.slice(0, MAX_LABEL - 1).trimEnd()}…` : line
+}
+
 const TASK_ICONS: Record<TaskRow['status'], [string, string]> = {
   running: ['', 'claude'],
   completed: ['✓', 'success'],
@@ -67,7 +76,7 @@ async function track($: EngineInterface, tool: 'Bash' | 'Monitor', label: string
     const id = startedTaskId(tool, result)
     if (id === undefined) return
     const now = await $.clock.now()
-    const row: TaskRow = { id, kind: tool === 'Bash' ? 'shell' : 'monitor', label, status: 'running', startedAt: now }
+    const row: TaskRow = { id, kind: tool === 'Bash' ? 'shell' : 'monitor', label: oneLine(label), status: 'running', startedAt: now }
     await update($, tasksAtom, list => [...list.filter(t => t.id !== id), row])
     await update($, nowAtom, () => now)
   } catch {
