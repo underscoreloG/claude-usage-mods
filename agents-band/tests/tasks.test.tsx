@@ -1,7 +1,7 @@
 import type { SessionAppendInput } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { LINGER_MS } from '../hooks/register'
+import { LINGER_MS, oneLine } from '../hooks/register'
 import { endFromNotification, notificationText, startedTaskId } from '../hooks/tasks'
 import type { TaskRow } from '../types'
 
@@ -61,6 +61,38 @@ test('notificationText reads notification rows from any loop, never a tool resul
   const modelRow: SessionAppendInput = { ...mainRow(text), message: { type: 'assistant', role: 'assistant', content: [{ type: 'text', text }] }, door: 'response', origin: { kind: 'model', model: 'claude-opus-5-5' } }
   expect(notificationText(modelRow)).toBeUndefined()
   expect(notificationText(subagentRow('b1 is a plain reminder', 'a1'))).toBeUndefined()
+})
+
+test('oneLine flattens a script to one short line and keeps a short label as is', () => {
+  expect(oneLine('Build the app')).toBe('Build the app')
+  expect(oneLine("cd ~/app\npython - <<'EOF'\n\tprint(1)\nEOF\n")).toBe("cd ~/app python - <<'EOF' print(1) EOF")
+  const long = oneLine('x'.repeat(500))
+  expect(long.length).toBe(60)
+  expect(long.endsWith('…')).toBe(true)
+})
+
+test('a background script with no description takes one row and keeps its status', async ($, on) => {
+  mock.clock(on)
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  on('mcp.call', (_$, e) => ({ deny: `no connected MCP tool "${e.tool}" on a server named "${e.server}"` }))
+  on('tool.call', () => ({ result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' } }))
+  on('ui.render', { component: 'AbovePrompt' }, ($$, e) => {
+    const { Text } = $$.ui.resolve(e)
+    return <Text>USAGE ROW</Text>
+  })
+
+  await $.session.start({ cwd: '.', surface: 'desktop', isInteractive: true })
+  const command = `cd ~/app\npython - <<'EOF'\n${'print("a line of the script")\n'.repeat(20)}LAST_LINE\nEOF`
+  await $.tool.call({ tool: 'Bash', command, run_in_background: true, tool_use_id: 't1' })
+
+  const ui = await $.ui.mount({ plugin: 'agents-band', surface: 'desktop', component: 'AbovePrompt', props: PROPS })
+  const label = (await ui.find({ type: 'Text', text: /cd ~\/app/ }))?.text ?? ''
+  expect(label).toContain('python')
+  expect(label).not.toContain('\n')
+  expect(await ui.find({ type: 'Text', text: /LAST_LINE/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^running · / })).toBeDefined()
+  await ui.unmount()
 })
 
 test('shows background shells and monitors, closes them on notification and TaskStop', async ($, on) => {
