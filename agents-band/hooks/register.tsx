@@ -342,9 +342,10 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {sections}
-        {below && (
+        {/* terminal only: on desktop the usage band can show above these rows, leaving a line with nothing under it */}
+        {below && e.surface === 'terminal' && (
           <Text dimColor wrap="truncate">
-            {'─'.repeat(400)}
+            {'─'.repeat(e.props.bodyColumns)}
           </Text>
         )}
         {below ?? null}

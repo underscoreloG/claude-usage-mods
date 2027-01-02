@@ -134,6 +134,9 @@ test('shows background shells and monitors, closes them on notification and Task
     // the foreground call drew no row
     expect(await ui.find({ type: 'Text', text: /echo hi/ })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: 'USAGE ROW' })).toBeDefined()
+    // the divider is the terminal's alone, and as wide as the band, so it is never cut with an ellipsis
+    const divider = await ui.find({ type: 'Text', text: /─/ })
+    expect(divider?.text).toBe(surface === 'terminal' ? '─'.repeat(PROPS.bodyColumns) : undefined)
     await ui.unmount()
   }
 
