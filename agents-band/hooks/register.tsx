@@ -58,6 +58,11 @@ export function oneLine(text: string): string {
   return line.length > MAX_LABEL ? `${line.slice(0, MAX_LABEL - 1).trimEnd()}…` : line
 }
 
+// a command that opens with `cd <dir> &&` would fill its label with the path: start at what it runs
+export function skipCd(command: string): string {
+  return command.replace(/^\s*cd\s+(?:"[^"]*"|'[^']*'|(?:\\.|[^\s;&|"'\\])+)[ \t]*(?:&&|;|\r?\n)\s*(?=\S)/, '')
+}
+
 const TASK_ICONS: Record<TaskRow['status'], [string, string]> = {
   running: ['', 'claude'],
   completed: ['✓', 'success'],
@@ -169,13 +174,13 @@ export const register: Register = on => {
   // backgrounded them, closed by TaskStop or by their task notification
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const out = await next(e)
-    if (!out.isError) await track($, 'Bash', e.description || e.command, out.result)
+    if (!out.isError) await track($, 'Bash', e.description || skipCd(e.command), out.result)
     return out
   })
 
   on('tool.call', { tool: 'Monitor' }, async ($, e, next) => {
     const out = await next(e)
-    if (!out.isError) await track($, 'Monitor', e.description || (e.command ?? e.ws?.url ?? ''), out.result)
+    if (!out.isError) await track($, 'Monitor', e.description || skipCd(e.command ?? e.ws?.url ?? ''), out.result)
     return out
   })
 

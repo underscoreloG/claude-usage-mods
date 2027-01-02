@@ -1,7 +1,7 @@
 import type { SessionAppendInput } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { LINGER_MS, oneLine } from '../hooks/register'
+import { LINGER_MS, oneLine, skipCd } from '../hooks/register'
 import { endFromNotification, notificationText, startedTaskId } from '../hooks/tasks'
 import type { TaskRow } from '../types'
 
@@ -71,6 +71,18 @@ test('oneLine flattens a script to one short line and keeps a short label as is'
   expect(long.endsWith('…')).toBe(true)
 })
 
+test('skipCd drops a leading cd so the label starts at the real command', () => {
+  expect(skipCd('cd "C:/Users/me/My Projects/game" && npm run build')).toBe('npm run build')
+  expect(skipCd("cd '/tmp/a b'; make")).toBe('make')
+  expect(skipCd('cd ~/app\npython run.py')).toBe('python run.py')
+  expect(skipCd('cd /tmp/a\\ b && make')).toBe('make')
+  // nothing else to show, or not a plain cd: kept as is
+  expect(skipCd('cd ~/app')).toBe('cd ~/app')
+  expect(skipCd('cd ~/app &&')).toBe('cd ~/app &&')
+  expect(skipCd('cd ~/app || exit 1')).toBe('cd ~/app || exit 1')
+  expect(skipCd('npm test && cd dist && ls')).toBe('npm test && cd dist && ls')
+})
+
 test('a background script with no description takes one row and keeps its status', async ($, on) => {
   mock.clock(on)
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
@@ -87,8 +99,9 @@ test('a background script with no description takes one row and keeps its status
   await $.tool.call({ tool: 'Bash', command, run_in_background: true, tool_use_id: 't1' })
 
   const ui = await $.ui.mount({ plugin: 'agents-band', surface: 'desktop', component: 'AbovePrompt', props: PROPS })
-  const label = (await ui.find({ type: 'Text', text: /cd ~\/app/ }))?.text ?? ''
+  const label = (await ui.find({ type: 'Text', text: /shell .*python/ }))?.text ?? ''
   expect(label).toContain('python')
+  expect(label).not.toContain('cd ~/app')
   expect(label).not.toContain('\n')
   expect(await ui.find({ type: 'Text', text: /LAST_LINE/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /^running · / })).toBeDefined()
