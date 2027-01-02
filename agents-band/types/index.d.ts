@@ -26,10 +26,10 @@ export type SessionRow = {
   contextPercent?: number
 }
 
-// A background shell (Bash run_in_background, or Ctrl+B) or a Monitor,
+// A background shell (Bash or PowerShell run_in_background, or Ctrl+B) or a Monitor,
 // from the call that started it to the notification that reports its end
 export type TaskRow = {
-  // the engine's task id: Bash's backgroundTaskId, Monitor's taskId
+  // the engine's task id: Bash's or PowerShell's backgroundTaskId, Monitor's taskId
   id: string
   kind: 'shell' | 'monitor'
   // the call's description, else its command

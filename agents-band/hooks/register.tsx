@@ -58,9 +58,9 @@ export function oneLine(text: string): string {
   return line.length > MAX_LABEL ? `${line.slice(0, MAX_LABEL - 1).trimEnd()}…` : line
 }
 
-// a command that opens with `cd <dir> &&` would fill its label with the path: start at what it runs
+// a command that opens with `cd <dir> &&` (or PowerShell's `Set-Location <dir>;`) would fill its label with the path: start at what it runs
 export function skipCd(command: string): string {
-  return command.replace(/^\s*cd\s+(?:"[^"]*"|'[^']*'|(?:\\.|[^\s;&|"'\\])+)[ \t]*(?:&&|;|\r?\n)\s*(?=\S)/, '')
+  return command.replace(/^\s*(?:cd|Set-Location)\s+(?:-(?:Literal)?Path\s+)?(?:"[^"]*"|'[^']*'|(?:\\.|[^\s;&|"'\\])+)[ \t]*(?:&&|;|\r?\n)\s*(?=\S)/i, '')
 }
 
 const TASK_ICONS: Record<TaskRow['status'], [string, string]> = {
@@ -76,12 +76,12 @@ function patch($: EngineInterface, id: string, fn: (a: AgentRow) => AgentRow) {
 
 // add a row for a call that went to the background; observer only: the call
 // already ran and its result goes back untouched whatever happens here
-async function track($: EngineInterface, tool: 'Bash' | 'Monitor', label: string, result: unknown) {
+async function track($: EngineInterface, tool: 'Bash' | 'PowerShell' | 'Monitor', label: string, result: unknown) {
   try {
     const id = startedTaskId(tool, result)
     if (id === undefined) return
     const now = await $.clock.now()
-    const row: TaskRow = { id, kind: tool === 'Bash' ? 'shell' : 'monitor', label: oneLine(label), status: 'running', startedAt: now }
+    const row: TaskRow = { id, kind: tool === 'Monitor' ? 'monitor' : 'shell', label: oneLine(label), status: 'running', startedAt: now }
     await update($, tasksAtom, list => [...list.filter(t => t.id !== id), row])
     await update($, nowAtom, () => now)
   } catch {
@@ -175,6 +175,12 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const out = await next(e)
     if (!out.isError) await track($, 'Bash', e.description || skipCd(e.command), out.result)
+    return out
+  })
+
+  on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
+    const out = await next(e)
+    if (!out.isError) await track($, 'PowerShell', e.description || skipCd(e.command), out.result)
     return out
   })
 

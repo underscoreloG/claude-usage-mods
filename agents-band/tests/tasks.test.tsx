@@ -19,6 +19,7 @@ const notification = (id: string, status: string) =>
 
 test('startedTaskId reads the id a background call answered with, none for a foreground one', () => {
   expect(startedTaskId('Bash', { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' })).toBe('b1')
+  expect(startedTaskId('PowerShell', { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'p1' })).toBe('p1')
   expect(startedTaskId('Monitor', { taskId: 'm1', timeoutMs: 300000 })).toBe('m1')
   expect(startedTaskId('Bash', { stdout: 'hi', stderr: '', interrupted: false })).toBeUndefined()
   expect(startedTaskId('Grep', { taskId: 'x' })).toBeUndefined()
@@ -76,6 +77,10 @@ test('skipCd drops a leading cd so the label starts at the real command', () => 
   expect(skipCd("cd '/tmp/a b'; make")).toBe('make')
   expect(skipCd('cd ~/app\npython run.py')).toBe('python run.py')
   expect(skipCd('cd /tmp/a\\ b && make')).toBe('make')
+  // PowerShell's own name for it
+  expect(skipCd('cd C:\\src\\app; npm test')).toBe('npm test')
+  expect(skipCd('Set-Location "C:\\My Projects\\app"; npm test')).toBe('npm test')
+  expect(skipCd("Set-Location -LiteralPath 'C:\\src'\nnpm test")).toBe('npm test')
   // nothing else to show, or not a plain cd: kept as is
   expect(skipCd('cd ~/app')).toBe('cd ~/app')
   expect(skipCd('cd ~/app &&')).toBe('cd ~/app &&')
@@ -105,6 +110,35 @@ test('a background script with no description takes one row and keeps its status
   expect(label).not.toContain('\n')
   expect(await ui.find({ type: 'Text', text: /LAST_LINE/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /^running · / })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a background PowerShell command gets a shell row, a foreground one none', async ($, on) => {
+  mock.clock(on)
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  on('mcp.call', (_$, e) => ({ deny: `no connected MCP tool "${e.tool}" on a server named "${e.server}"` }))
+  on('tool.call', (_$, e) => ({
+    result: { stdout: '', stderr: '', interrupted: false, ...(e.tool === 'PowerShell' && e.run_in_background ? { backgroundTaskId: 'p1' } : {}) },
+  }))
+  on('ui.render', { component: 'AbovePrompt' }, ($$, e) => {
+    const { Text } = $$.ui.resolve(e)
+    return <Text>USAGE ROW</Text>
+  })
+
+  await $.session.start({ cwd: '.', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'PowerShell', command: 'Get-Date', tool_use_id: 't1' })
+  await $.tool.call({ tool: 'PowerShell', command: 'Set-Location C:\\src\\app; npm run dev', run_in_background: true, tool_use_id: 't2' })
+
+  let ui = await $.ui.mount({ plugin: 'agents-band', surface: 'desktop', component: 'AbovePrompt', props: PROPS })
+  expect(await ui.find({ type: 'Text', text: /1 running/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /shell  npm run dev/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Get-Date/ })).toBeUndefined()
+  await ui.unmount()
+
+  await $.session.append(mainRow(notification('p1', 'completed')))
+  ui = await $.ui.mount({ plugin: 'agents-band', surface: 'desktop', component: 'AbovePrompt', props: PROPS })
+  expect(await ui.find({ type: 'Text', text: /1 finished/ })).toBeDefined()
   await ui.unmount()
 })
 
