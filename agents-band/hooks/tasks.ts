@@ -2,12 +2,12 @@ import type { SessionAppendInput } from 'claude-code'
 
 import type { TaskRow } from '../types'
 
-// The id a background call answered with: Bash's backgroundTaskId (run_in_background
+// The id a background call answered with: Bash's or PowerShell's backgroundTaskId (run_in_background
 // or Ctrl+B), Monitor's taskId. Undefined for a call that ran in the foreground.
 export function startedTaskId(tool: string, result: unknown): string | undefined {
   if (typeof result !== 'object' || result === null) return undefined
   const r = result as { backgroundTaskId?: unknown; taskId?: unknown }
-  const id = tool === 'Bash' ? r.backgroundTaskId : tool === 'Monitor' ? r.taskId : undefined
+  const id = tool === 'Bash' || tool === 'PowerShell' ? r.backgroundTaskId : tool === 'Monitor' ? r.taskId : undefined
   return typeof id === 'string' && id !== '' ? id : undefined
 }
 
